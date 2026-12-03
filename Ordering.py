@@ -1,127 +1,134 @@
-# Made by Maow
-# https://github.com/MaowTheCat
-
-# Don't worry about this stuff scroll down
-from tkinter import *
-from tkinter import messagebox
+# Made by Maow (Refactored)
 import os
+import tkinter as tk
+from tkinter import messagebox, ttk
 
-window = Tk()
-window.title("Ordering")
-window.geometry('650x700')
-window.tk.call('tk', 'scaling', 2.0)
+class POSApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("POS Ordering System")
+        self.root.geometry("800x650")
+        self.root.tk.call("tk", "scaling", 1.5)
 
-items_ordered = []
-order_number = 0
-
-def order(item):
-    items_ordered.append(item)
-    print(f"Added: {item}")
-    print(items_ordered)
-
-def order_alc(item):
-    alcohol = Toplevel(window)
-    alcohol.title("Alcohol Configuration")
-    alcohol.geometry('400x200')
-    alcohol.tk.call('tk', 'scaling', 2.0)
-    
-    def close_window():
-        alcohol.destroy()
-
-    confirm_alc = Button(
-        alcohol, 
-        text="Alcohol", 
-        command=lambda: [order(item + " (Alcohol)"), close_window()]
-    )
-    confirm_alc.grid(column=0, row=0, padx=20, pady=20)
-    
-    deny_alc = Button(
-        alcohol, 
-        text="No Alcohol", 
-        command=lambda: [order(item + " (No Alcohol)"), close_window()]
-    )
-    deny_alc.grid(column=1, row=0, padx=20, pady=20)
-
-def complete_order():
-    global order_number
-    if not items_ordered:
-        messagebox.showwarning("Empty Order", "No items have been selected yet!")
-        return
+        self.items_ordered = []
+        self.log_dir = "order logs"
+        os.makedirs(self.log_dir, exist_ok=True)
         
-    order_number += 1
-    
-    log_dir = r"order logs"
-    path = os.path.join(log_dir, f"order_{order_number}.txt")
-    
-    try:
-        # Create directory structure if it doesn't exist
-        if not os.path.exists(log_dir) and log_dir != "Your Drive\\order logs":
-            os.makedirs(log_dir)
-            
-        with open(path, "w") as file:
-            for item in items_ordered:
-                file.write(item + "\n")
+        # Prevent overwriting old orders on restart
+        self.order_number = len(os.listdir(self.log_dir))
+
+        # Menu Data: (Display Name, Requires Alcohol Choice)
+        self.drinks = [
+            ("The Lobster", False),
+            ("Strawberry Mojito", True),
+            ("Raspberry Mojito", True),
+            ("Watermelon Mojito", True),
+            ("Pina Colada", True),
+            ("Mixed Fruit Mojito", True),
+        ]
+        self.shots = ["White Rum", "Vodka", "Gin"]
+        self.food = ["Fries with Sauce", "Grapes", "Pizza Toast"]
+
+        self.setup_ui()
+
+    def setup_ui(self):
+        # Configure grid spacing
+        for col in range(3):
+            self.root.columnconfigure(col, weight=1, pad=15)
+
+        # --- Column 0: Drinks & Shots ---
+        ttk.Label(self.root, text="Drinks", font=("Arial", 14, "bold")).grid(row=0, column=0, pady=10)
         
-        messagebox.showinfo("Success", f"Order #{order_number} saved successfully!")
-        items_ordered.clear()
-        print("Order saved.")
-    except Exception as e:
-        messagebox.showerror("Error", f"Could not save file. Verify your file path layout.\nError: {e}")
+        for idx, (drink_name, ask_alc) in enumerate(self.drinks, start=1):
+            cmd = (lambda d=drink_name: self.ask_alcohol(d)) if ask_alc else (lambda d=drink_name: self.add_item(d))
+            ttk.Button(self.root, text=drink_name, command=cmd).grid(row=idx, column=0, sticky="ew", padx=10, pady=3)
 
-def order_delete():
-    items_ordered.clear()
-    print("Order deleted.", items_ordered)
+        shot_start_row = len(self.drinks) + 2
+        ttk.Label(self.root, text="Shots", font=("Arial", 14, "bold")).grid(row=shot_start_row, column=0, pady=(15, 5))
 
-# Menu
-drinks_lb = Label(window, text="Drinks")
-drinks_lb.grid(column=0)
+        for idx, shot_name in enumerate(self.shots, start=shot_start_row + 1):
+            ttk.Button(
+                self.root, 
+                text=shot_name, 
+                command=lambda s=f"{shot_name} Shot": self.add_item(s)
+            ).grid(row=idx, column=0, sticky="ew", padx=10, pady=3)
 
-drink1 = Button(window, text="The Lobster", command=lambda: order("The Lobster"))
-drink1.grid(column=0, row=1)
+        # --- Column 1: Food ---
+        ttk.Label(self.root, text="Food", font=("Arial", 14, "bold")).grid(row=0, column=1, pady=10)
 
-drink2 = Button(window, text="Strawberry Mojito", command=lambda: order_alc("Strawberry Mojito"))
-drink2.grid(column=0, row=2)
+        for idx, food_name in enumerate(self.food, start=1):
+            ttk.Button(
+                self.root, 
+                text=food_name, 
+                command=lambda f=food_name: self.add_item(f)
+            ).grid(row=idx, column=1, sticky="ew", padx=10, pady=3)
 
-drink3 = Button(window, text="Raspberry Mojito", command=lambda: order_alc("Raspberry Mojito"))
-drink3.grid(column=0, row=3)
+        # --- Column 2: Current Order & Actions ---
+        ttk.Label(self.root, text="Current Order", font=("Arial", 14, "bold")).grid(row=0, column=2, pady=10)
 
-drink4 = Button(window, text="Watermelon Mojito", command=lambda: order_alc("Watermelon Mojito"))
-drink4.grid(column=0, row=4)
+        self.order_listbox = tk.Listbox(self.root, height=15, font=("Arial", 11))
+        self.order_listbox.grid(row=1, column=2, rowspan=7, sticky="nsew", padx=10, pady=5)
 
-drink5 = Button(window, text="Pina Colada", command=lambda: order_alc("Pina Colada"))
-drink5.grid(column=0, row=5)
+        ttk.Button(self.root, text="Remove Selected Item", command=self.remove_selected).grid(row=8, column=2, sticky="ew", padx=10, pady=5)
+        ttk.Button(self.root, text="Clear Whole Order", command=self.clear_order).grid(row=9, column=2, sticky="ew", padx=10, pady=5)
+        ttk.Button(self.root, text="Complete Order", command=self.complete_order).grid(row=10, column=2, sticky="ew", padx=10, pady=15)
 
-drink6 = Button(window, text="Mixed Fruit Mojito", command=lambda: order_alc("Mixed Fruit Mojito"))
-drink6.grid(column=0, row=6)
+    def add_item(self, item):
+        self.items_ordered.append(item)
+        self.order_listbox.insert(tk.END, item)
 
-shots_lb = Label(window, text="Shots")
-shots_lb.grid(column=0, row=7)
+    def ask_alcohol(self, item):
+        popup = tk.Toplevel(self.root)
+        popup.title("Alcohol Configuration")
+        popup.geometry("350x130")
+        popup.transient(self.root)  # Keep popup on top of main window
+        popup.grab_set()            # Lock interaction until user chooses
 
-shot1 = Button(window, text="White Rum", command=lambda: order("White Rum Shot"))
-shot1.grid(column=0, row=8)
+        ttk.Label(popup, text=f"Add alcohol to {item}?", font=("Arial", 11)).pack(pady=15)
 
-shot2 = Button(window, text="Vodka", command=lambda: order("Vodka Shot"))
-shot2.grid(column=0, row=9)
+        btn_frame = ttk.Frame(popup)
+        btn_frame.pack()
 
-shot3 = Button(window, text="Gin", command=lambda: order("Gin Shot"))
-shot3.grid(column=0, row=10)
+        def select(choice):
+            self.add_item(f"{item} ({choice})")
+            popup.destroy()
 
-food_lb = Label(window, text="Food")
-food_lb.grid(column=1, row=0)
+        ttk.Button(btn_frame, text="Alcohol", command=lambda: select("Alcohol")).pack(side="left", padx=10)
+        ttk.Button(btn_frame, text="No Alcohol", command=lambda: select("No Alcohol")).pack(side="left", padx=10)
 
-food1 = Button(window, text="Fries with Sauce", command=lambda: order("Fries with Sauce"))
-food1.grid(column=1, row=1)
+    def remove_selected(self):
+        selected = self.order_listbox.curselection()
+        if not selected:
+            return
+        index = selected[0]
+        self.order_listbox.delete(index)
+        self.items_ordered.pop(index)
 
-food2 = Button(window, text="Grapes", command=lambda: order("Grapes"))
-food2.grid(column=1, row=2)
+    def clear_order(self):
+        if self.items_ordered and messagebox.askyesno("Confirm", "Clear the entire order?"):
+            self.items_ordered.clear()
+            self.order_listbox.delete(0, tk.END)
 
-food3 = Button(window, text="Pizza Toast", command=lambda: order("Pizza Toast"))
-food3.grid(column=1, row=3)
+    def complete_order(self):
+        if not self.items_ordered:
+            messagebox.showwarning("Empty Order", "No items have been selected yet!")
+            return
 
-complete_order_bt = Button(window, text="Complete Order", command=complete_order)
-complete_order_bt.grid(column=2, row=0)
+        self.order_number += 1
+        path = os.path.join(self.log_dir, f"order_{self.order_number}.txt")
 
-delete_order_bt = Button(window, text="Delete Order", command=order_delete)
-delete_order_bt.grid(column=2, row=1)
+        try:
+            with open(path, "w") as file:
+                for item in self.items_ordered:
+                    file.write(item + "\n")
 
-window.mainloop()
+            messagebox.showinfo("Success", f"Order #{self.order_number} saved successfully!")
+            self.items_ordered.clear()
+            self.order_listbox.delete(0, tk.END)
+        except Exception as e:
+            messagebox.showerror("Error", f"Could not save file.\nError: {e}")
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = POSApp(root)
+    root.mainloop()
