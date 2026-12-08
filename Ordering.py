@@ -1,4 +1,5 @@
-# Made by Maow (Refactored)
+# Made by Maow
+# https://github.com/MaowTheCat
 import os
 import tkinter as tk
 from tkinter import messagebox, ttk
